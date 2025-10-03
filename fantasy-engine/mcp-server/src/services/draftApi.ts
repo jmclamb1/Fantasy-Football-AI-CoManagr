@@ -1,10 +1,11 @@
 import { espnApi } from './espnApi.js';
 import { DraftInfo, DraftPick } from '../types/draft.js';
 import axios from 'axios';
+import { CURRENT_SEASON_YEAR } from '../../../shared/src/config/season.js';
 
 export class DraftApiService {
   private baseUrl = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
-  private year = 2024;
+  private year = CURRENT_SEASON_YEAR;
 
   private getHeaders() {
     const cookies = espnApi.getCookies();

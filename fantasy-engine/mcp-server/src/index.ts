@@ -7,17 +7,24 @@ import {
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import dotenv from 'dotenv';
-import axios from 'axios';
-import * as cheerio from 'cheerio';
 
-// Import from shared library
-import {
-  espnApi,
-  llmConfig,
-  getRosterTool,
-  getMyRoster,
-  executeAIWorkflow
-} from '@fantasy-ai/shared';
+// Import shared services
+import { espnApi, llmConfig } from '../../shared/dist/index.js';
+
+// Import local tools
+import { getRosterTool, analyzeRosterTool, getMyRoster } from './tools/roster.js';
+import { optimizeLineupTool, getStartSitAdviceTool } from './tools/lineup.js';
+import { findWaiverTargetsTool, analyzePlayerTool } from './tools/waiver.js';
+import { analyzeTradesTool, findTradeTargetsTool } from './tools/trades.js';
+import { getDraftInfo, analyzeDraft, getDraftRecommendations, getPlayerRankings } from './tools/draft.js';
+import { getAuctionRecommendation, getBudgetStrategy, shouldAutoBid } from './tools/liveAuction.js';
+import { initializeFantasyPros, getEnhancedDraftRecommendations, getFantasyProsRankings, getPlayerTiers, comparePlayerValue } from './tools/enhancedDraft.js';
+import { getCostSummary, getProviderRecommendations, resetCostTracking } from './tools/cost.js';
+import { executeAIWorkflow } from './tools/aiWorkflowOrchestrator.js';
+import { directLLMAnalysis } from './tools/directLLM.js';
+import { getGameContextTool, getPlayerNewsTool } from './tools/gameContext.js';
+import { analyzeCrossLeagueStrategy, coordinateWaiverClaims } from './tools/crossLeague.js';
+import { trackPerformance, recordOutcome, getPerformanceMetrics, getCostAnalysis, trainModel, getPersonalizedInsights, runABTest, getABTestResults, enhanceWithLearning } from './tools/feedbackLoop.js';
 
 // Load environment variables
 dotenv.config();
@@ -33,108 +40,12 @@ if (ESPN_S2 && ESPN_SWID) {
   });
   console.error('ESPN cookies configured from environment');
 } else {
-  console.error('Warning: ESPN cookies not found in environment');
+  console.error('Warning: ESPN cookies not found in environment. Private league access will not work.');
+  console.error('Set ESPN_S2 and ESPN_SWID environment variables for private league access.');
 }
 
 // Initialize LLM configuration
 await llmConfig.initializeLLM();
-
-// Web search function using DuckDuckGo Instant Answer API
-async function webSearch(query: string, maxResults: number = 5): Promise<string> {
-  try {
-    // Use DuckDuckGo Instant Answer API (free, no API key needed)
-    const searchUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
-    
-    const response = await axios.get(searchUrl, {
-      timeout: 10000,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; FantasyAI/1.0)'
-      }
-    });
-    
-    const data = response.data;
-    let results = [];
-    
-    // Check for instant answer
-    if (data.Answer) {
-      results.push(`Direct Answer: ${data.Answer}`);
-    }
-    
-    if (data.Definition) {
-      results.push(`Definition: ${data.Definition}`);
-    }
-    
-    // Add related topics if available
-    if (data.RelatedTopics && data.RelatedTopics.length > 0) {
-      results.push('Related Information:');
-      data.RelatedTopics.slice(0, maxResults).forEach((topic: any, index: number) => {
-        if (topic.Text) {
-          results.push(`${index + 1}. ${topic.Text}`);
-          if (topic.FirstURL) {
-            results.push(`   Source: ${topic.FirstURL}`);
-          }
-        }
-      });
-    }
-    
-    // If no results from DuckDuckGo, try alternative search
-    if (results.length === 0) {
-      return await alternativeSearch(query);
-    }
-    
-    return results.join('\n');
-    
-  } catch (error: any) {
-    console.error('Web search error:', error.message);
-    return `Web search failed: ${error.message}`;
-  }
-}
-
-// Alternative search using web scraping (as fallback)
-async function alternativeSearch(query: string): Promise<string> {
-  try {
-    // Search ESPN fantasy news as fallback for fantasy-related queries
-    if (query.toLowerCase().includes('fantasy') || query.toLowerCase().includes('injury') || query.toLowerCase().includes('nfl')) {
-      const espnUrl = `https://www.espn.com/search/_/q/${encodeURIComponent(query)}`;
-      
-      const response = await axios.get(espnUrl, {
-        timeout: 8000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
-        }
-      });
-      
-      const $ = cheerio.load(response.data);
-      const results = [];
-      
-      // Extract search results
-      $('.search-results article').slice(0, 3).each((index, element) => {
-        const title = $(element).find('h2 a').text().trim();
-        const summary = $(element).find('p').first().text().trim();
-        const url = $(element).find('h2 a').attr('href');
-        
-        if (title) {
-          results.push(`${index + 1}. ${title}`);
-          if (summary) {
-            results.push(`   ${summary.substring(0, 150)}...`);
-          }
-          if (url && url.startsWith('http')) {
-            results.push(`   Source: ${url}`);
-          }
-        }
-      });
-      
-      if (results.length > 0) {
-        return `ESPN Search Results for "${query}":\n${results.join('\n')}`;
-      }
-    }
-    
-    return `No specific results found for "${query}". Try a more specific search term.`;
-    
-  } catch (error: any) {
-    return `Alternative search failed: ${error.message}`;
-  }
-}
 
 // Create MCP server
 const server = new Server(
@@ -149,8 +60,45 @@ const server = new Server(
   }
 );
 
-// Define available tools
+// Define available tools (same tool definitions as before)
 const tools: Tool[] = [
+  {
+    name: 'get_roster',
+    description: 'Get the current roster for a fantasy team with all player details',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leagueId: { type: 'string', description: 'ESPN Fantasy league ID' },
+        teamId: { type: 'string', description: 'Team ID within the league' }
+      },
+      required: ['leagueId', 'teamId']
+    }
+  },
+  {
+    name: 'analyze_roster',
+    description: 'Analyze a team roster for strengths, weaknesses, and recommendations',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leagueId: { type: 'string' },
+        teamId: { type: 'string' }
+      },
+      required: ['leagueId', 'teamId']
+    }
+  },
+  {
+    name: 'optimize_lineup',
+    description: 'Get optimal lineup recommendations based on projections and matchups',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leagueId: { type: 'string' },
+        teamId: { type: 'string' },
+        week: { type: 'number', description: 'Week number (optional, defaults to current week)' }
+      },
+      required: ['leagueId', 'teamId']
+    }
+  },
   {
     name: 'my_roster',
     description: 'Get simplified current roster information',
@@ -162,26 +110,8 @@ const tools: Tool[] = [
       },
       required: ['leagueId', 'teamId']
     }
-  },
-  {
-    name: 'web_search',
-    description: 'Search the internet for current information about players, injuries, weather, news, etc.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { 
-          type: 'string', 
-          description: 'Search query (e.g., "Justin Jefferson injury report week 5", "Bills vs Chiefs weather forecast", "fantasy football waiver wire week 5")' 
-        },
-        maxResults: { 
-          type: 'number', 
-          description: 'Maximum number of results to return (default: 5)',
-          default: 5 
-        }
-      },
-      required: ['query']
-    }
   }
+  // Add more tool definitions as needed...
 ];
 
 // List tools handler
@@ -189,7 +119,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   return { tools };
 });
 
-// Call tool handler
+// Call tool handler - simplified routing
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
@@ -197,12 +127,35 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     let result: any;
 
     switch (name) {
+      case 'get_roster':
+        result = await getRosterTool(args as any);
+        break;
+      case 'analyze_roster':
+        result = await analyzeRosterTool(args as any);
+        break;
+      case 'optimize_lineup':
+        result = await optimizeLineupTool(args as any);
+        break;
       case 'my_roster':
         result = await getMyRoster(args as any);
         break;
-      case 'web_search':
-        const { query, maxResults = 5 } = args as { query: string; maxResults?: number };
-        result = await webSearch(query, maxResults);
+      case 'get_start_sit_advice':
+        result = await getStartSitAdviceTool(args as any);
+        break;
+      case 'find_waiver_targets':
+        result = await findWaiverTargetsTool(args as any);
+        break;
+      case 'analyze_player':
+        result = await analyzePlayerTool(args as any);
+        break;
+      case 'analyze_trade':
+        result = await analyzeTradesTool(args as any);
+        break;
+      case 'find_trade_targets':
+        result = await findTradeTargetsTool(args as any);
+        break;
+      case 'execute_ai_workflow':
+        result = await executeAIWorkflow(args as any);
         break;
       default:
         throw new Error(`Unknown tool: ${name}`);

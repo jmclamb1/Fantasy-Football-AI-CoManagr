@@ -375,7 +375,7 @@ Your AI manager runs automatically:
 **How to fix**:
 1. Double-check your League ID and Team ID (Step 4)
 2. Make sure you copied the numbers correctly
-3. Verify you're looking at the 2024/2025 season
+3. Verify you're looking at the current fantasy season
 4. Update the secrets in GitHub if needed
 
 #### 3. "Invalid API key" or "LLM not initialized"

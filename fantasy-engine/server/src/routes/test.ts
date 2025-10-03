@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
+import { CURRENT_SEASON_YEAR } from '../../../shared/src/config/season';
 
 const router = Router();
 
@@ -22,9 +23,8 @@ router.post('/test-cookies', async (req: Request, res: Response) => {
     console.log('espn_s2 (first 10 chars):', cleanEspnS2.substring(0, 10));
     console.log('SWID:', cleanSwid);
 
-    // Test with a simple ESPN API call using the new API base URL (changed in April 2024)
-    const year = 2024;
-    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${year}/segments/0/leagues/${leagueId}`;
+    // Test with a simple ESPN API call using the new API base URL
+    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${CURRENT_SEASON_YEAR}/segments/0/leagues/${leagueId}`;
     
     console.log('Testing URL:', url);
 
@@ -104,8 +104,7 @@ router.post('/test-public-league', async (req: Request, res: Response) => {
     console.log('Testing public league access...');
     console.log('League ID:', leagueId);
 
-    const year = 2024; // Use 2024 since 2025 season hasn't started  
-    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${year}/segments/0/leagues/${leagueId}`;
+    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${CURRENT_SEASON_YEAR}/segments/0/leagues/${leagueId}`;
     
     console.log('Testing URL:', url);
 

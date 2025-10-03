@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
 import { espnApi } from '../services/espnApi';
+import { CURRENT_SEASON_YEAR } from '../../../shared/src/config/season';
 
 const router = Router();
 
@@ -26,14 +27,15 @@ router.get('/league/:leagueId', async (req: Request, res: Response) => {
       });
     }
     
-    // Use 2025 season for current fantasy football season
-    const year = 2025;
-    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${year}/segments/0/leagues/${leagueId}`;
+    const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${CURRENT_SEASON_YEAR}/segments/0/leagues/${leagueId}`;
     
     // Clean the cookies
     const cleanEspnS2 = espn_s2.trim().replace(/^["']|["']$/g, '');
     const cleanSwid = swid.trim().replace(/^["']|["']$/g, '');
     
+    // Dynamically generate the list of years for the stats filter
+    const statsYears = Array.from({ length: 8 }, (_, i) => CURRENT_SEASON_YEAR - i);
+
     console.log('Making request to:', url);
     
     const response = await axios.get(url, {
@@ -42,7 +44,7 @@ router.get('/league/:leagueId', async (req: Request, res: Response) => {
         'Accept': 'application/json',
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
         'Referer': 'https://fantasy.espn.com/',
-        'X-Fantasy-Filter': JSON.stringify({"players":{"filterStatsForExternalIds":{"value":[2024,2023,2022,2021,2020,2019,2018,2017]}}})
+        'X-Fantasy-Filter': JSON.stringify({"players":{"filterStatsForExternalIds":{"value": statsYears}}})
       }
     });
     

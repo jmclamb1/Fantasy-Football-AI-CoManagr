@@ -3,6 +3,7 @@ import axios from 'axios';
 import { espnAuth } from '../services/espnAuth';
 import { espnApi } from '../services/espnApi';
 import { manualAuth } from '../services/manualAuth';
+import { CURRENT_SEASON_YEAR } from '../../../shared/src/config/season';
 // import { espnDebug } from '../services/espnDebug'; // Temporarily disabled due to TS issues
 
 const router = Router();
@@ -48,9 +49,7 @@ router.post('/public-login', async (req: Request, res: Response) => {
     }
 
     // Test if the league is actually public
-    // Use 2024 since 2025 season hasn't started yet
-    const year = 2024;
-    const testUrl = `https://fantasy.espn.com/apis/v3/games/ffl/seasons/${year}/segments/0/leagues/${leagueId}`;
+    const testUrl = `https://fantasy.espn.com/apis/v3/games/ffl/seasons/${CURRENT_SEASON_YEAR}/segments/0/leagues/${leagueId}`;
     
     console.log('Testing public league access:', testUrl);
     
